@@ -1,0 +1,240 @@
+services:
+  # --- INFRAESTRUCTURA SAAS ---
+  saas-db:
+    image: postgres:15
+    container_name: saas-db
+    environment:
+      POSTGRES_USER: user_saas
+      POSTGRES_PASSWORD: password_saas
+      POSTGRES_DB: saas_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./saas_service/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    networks:
+      - saas-network
+
+  saas-service:
+    build: ./saas_service
+    container_name: saas-service
+    restart: always
+    environment:
+      - DB_HOST=saas-db
+      - DB_NAME=saas_db
+      - DB_USER=user_saas
+      - DB_PASS=password_saas
+      - PORT=3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - saas-db
+    networks:
+      - saas-network
+
+  # --- AUTH SERVICE ---
+  auth-db:
+    image: postgres:15
+    container_name: auth-db
+    environment:
+      POSTGRES_USER: user_auth
+      POSTGRES_PASSWORD: pass_auth
+      POSTGRES_DB: auth_db
+    ports:
+      - "5433:5432"
+    networks:
+      - saas-network
+
+  auth-service:
+    build: ./auth_service
+    container_name: auth-service
+    environment:
+      - DATABASE_URL=postgres://user_auth:pass_auth@auth-db:5432/auth_db
+      - JWT_SECRET=TuPalabraSecretaSuperSegura123!
+      - PORT=3001
+      - NODE_ENV=development
+    ports:
+      - "3001:3001"
+    depends_on:
+      - auth-db
+    networks:
+      - saas-network
+
+  # --- INFRAESTRUCTURA HOTELES ---
+  hotels-db:
+    image: postgres:15-alpine
+    container_name: hotels-db
+    environment:
+      POSTGRES_USER: user_hotels
+      POSTGRES_PASSWORD: pass_hotels
+      POSTGRES_DB: hotels_db
+    ports:
+      - "5434:5432"
+    networks:
+      - saas-network
+
+  hotels-service:
+    build: ./hotels_service
+    container_name: hotels-service
+    environment:
+      - DB_HOST=hotels-db
+      - DB_USER=user_hotels
+      - DB_PASS=pass_hotels
+      - DB_NAME=hotels_db
+      - SAAS_SERVICE_URL=http://saas-service:3000/api/tenants
+      - DATABASE_URL=postgres://user_hotels:pass_hotels@hotels-db:5432/hotels_db
+      - JWT_SECRET=TuPalabraSecretaSuperSegura123!
+      - PORT=3002
+    ports:
+      - "3002:3002"
+    depends_on:
+      - hotels-db
+      - saas-service
+    networks:
+      - saas-network
+
+  # --- RESERVATIONS ---
+  reservations-db:
+    image: postgres:15-alpine
+    container_name: reservations-db
+    environment:
+      POSTGRES_USER: user_reservations
+      POSTGRES_PASSWORD: pass_reservations
+      POSTGRES_DB: reservations_db
+    ports:
+      - "5435:5432"
+    networks:
+      - saas-network
+
+  reservations-service:
+    build: ./reservations_service
+    container_name: reservations-service
+    environment:
+      - DATABASE_URL=postgres://user_reservations:pass_reservations@reservations-db:5432/reservations_db
+      - JWT_SECRET=TuPalabraSecretaSuperSegura123!
+      - PORT=3003
+    ports:
+      - "3003:3003"
+    depends_on:
+      - reservations-db
+    networks:
+      - saas-network
+
+  # --- BILLING ---
+  billing-db:
+    image: postgres:15-alpine
+    container_name: billing-db
+    environment:
+      POSTGRES_USER: user_billing
+      POSTGRES_PASSWORD: pass_billing
+      POSTGRES_DB: billing_db
+    ports:
+      - "5436:5432"
+    volumes:
+      - billing_data:/var/lib/postgresql/data
+    networks:
+      - saas-network
+
+  billing-service:
+    build: ./billing_service
+    container_name: billing-service
+    environment:
+      - DB_URL=postgres://user_billing:pass_billing@billing-db:5432/billing_db
+      - JWT_SECRET=TuPalabraSecretaSuperSegura123!
+      - PORT=3004
+    ports:
+      - "3004:3004"
+    depends_on:
+      - billing-db
+    networks:
+      - saas-network
+
+  # --- GUEST SERVICE ---
+  guest-db:
+    image: postgres:15-alpine
+    container_name: guest-db
+    environment:
+      POSTGRES_USER: user_guest
+      POSTGRES_PASSWORD: pass_guest
+      POSTGRES_DB: guest_db
+    ports:
+      - "5437:5432"
+    networks:
+      - saas-network
+
+  guest-service:
+    build: ./guest_service
+    container_name: guest-service
+    environment:
+      - DB_URL=postgres://user_guest:pass_guest@guest-db:5432/guest_db
+      - JWT_SECRET=TuPalabraSecretaSuperSegura123!
+      - PORT=3005
+      - NODE_ENV=development
+    ports:
+      - "3005:3005"
+    depends_on:
+      - guest-db
+    networks:
+      - saas-network
+
+  # --- AUDIT SERVICE ---
+  db-audit:
+    image: postgres:15-alpine
+    container_name: db-audit
+    environment:
+      - POSTGRES_DB=audit_db
+      - POSTGRES_USER=user_audit
+      - POSTGRES_PASSWORD=password_audit
+    ports:
+      - "5438:5432"
+    networks:
+      - saas-network
+
+  audit-service:
+    build: ./audit_service
+    container_name: audit-service
+    environment:
+      - PORT=3006
+      - DB_AUDIT_NAME=audit_db
+      - DB_AUDIT_USER=user_audit
+      - DB_AUDIT_PASSWORD=password_audit
+      - DB_AUDIT_HOST=db-audit
+    ports:
+      - "3006:3006"
+    depends_on:
+      - db-audit
+    networks:
+      - saas-network
+
+  # --- GATEWAY (NGINX) ---
+  gateway:
+    image: nginx:alpine
+    container_name: api-gateway
+    volumes:
+      # Mapeamos tu config directamente al archivo que Nginx CARGA por defecto
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "8080:80" # Cambiado de 8080 a 80 para que localhost a secas funcione
+    depends_on:
+      - auth-service
+      - saas-service # ¡Añade este también!
+      - hotels-service
+      - guest-service
+      - audit-service
+    networks:
+      - saas-network
+  frontend:
+    build: ./frontend
+    container_name: hotel-frontend
+    ports:
+      - "3010:80"
+    networks:
+      - saas-network
+    depends_on:
+      - gateway
+
+networks:
+  saas-network:
+    driver: bridge
+
+volumes:
+  billing_data:

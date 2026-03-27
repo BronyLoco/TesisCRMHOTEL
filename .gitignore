@@ -1,0 +1,46 @@
+# --- DEPENDENCIAS ---
+node_modules/
+/jspm_packages/
+lib-cov/
+*.seed
+*.log
+*.csv
+*.dat
+*.out
+*.pid
+*.gz
+
+# --- VARIABLES DE ENTORNO (CRÍTICO) ---
+# Nunca subir credenciales, tokens o contraseñas
+
+
+# --- COMPILACIÓN Y DISTRIBUCIÓN ---
+dist/
+build/
+.cache/
+.parcel-cache/
+.next/
+out/
+bin/
+obj/
+
+# --- DOCKER Y BASES DE DATOS ---
+# Si guardas datos de Postgres en carpetas locales, ignóralas
+postgres_data/
+mysql_data/
+mongo_data/
+.docker-data/
+*.db
+*.sqlite
+
+# --- EDITOR / IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# --- TESTS ---
+/coverage/
+.nyc_output/
